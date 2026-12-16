@@ -1,0 +1,7 @@
+cat << 'EOF' > .gitignore
+.env
+*.key
+*.pem
+data/
+configs/
+EOF
