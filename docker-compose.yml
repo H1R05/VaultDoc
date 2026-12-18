@@ -1,10 +1,24 @@
 services:
+  caddy:
+    image: caddy:alpine
+    container_name: caddy-proxy
+    restart: unless-stopped
+    ports:
+      - "${TAILSCALE_IP}:80:80"
+      - "${TAILSCALE_IP}:443:443"
+    environment:
+      - TAILSCALE_IP=${TAILSCALE_IP}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./data/caddy_data:/data
+      - ./data/caddy_config:/config
+    depends_on:
+      - stirling-pdf
+
   stirling-pdf:
     image: stirlingtools/stirling-pdf:latest
     container_name: stirling-pdf
     restart: unless-stopped
-    ports:
-      - "${TAILSCALE_IP}:8080:8080"
     volumes:
       - ./data/trainingData:/usr/share/tessdata
       - ./data/configs:/configs

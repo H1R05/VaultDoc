@@ -1,0 +1,4 @@
+https://{$TAILSCALE_IP} {
+    tls internal
+    reverse_proxy stirling-pdf:8080
+}
