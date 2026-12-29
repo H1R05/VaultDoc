@@ -5,3 +5,4 @@ cat << 'EOF' > .gitignore
 data/
 configs/
 EOF
+auth.caddy
