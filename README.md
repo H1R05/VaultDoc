@@ -23,13 +23,21 @@ L'esecuzione di Stirling-PDF isolato all'interno di una macchina virtuale mi per
 Ogni richiesta attraversa livelli distinti prima di raggiungere l'applicazione backend:
 
 ```mermaid
-graph TD
-    A[Client personale macOS o Mobile] -->|HTTPS porta 443| B[Tailscale WireGuard - Livello 3]
-    B -->|Interfaccia tailscale0| C[Host Ubuntu e Docker - DNAT]
-    C -->|Inoltro a caddy-proxy 443| D[Caddy Reverse Proxy - Livello 7 TLS e Auth]
-    D -->|Credenziali assenti o errate| E[401 Unauthorized - Bloccato]
-    D -->|Credenziali valide| F[Rete Docker bridge isolata - DNS interno]
-    F -->|HTTP porta 8080| G[Stirling-PDF - Login interno disabilitato]
+
+flowchart TD
+
+A["Client personale (macOS / Mobile)"] -->|"HTTPS verso TAILSCALE_IP:443"| B["Tailscale / WireGuard<br/>(Livello 3 - Tunnel cifrato)"]
+
+B -->|"Interfaccia virtuale tailscale0"| C["Host Ubuntu + Docker<br/>(Port Forwarding DNAT)"]
+
+C -->|"Inoltro su caddy-proxy:443"| D["Caddy Reverse Proxy<br/>(Livello 7 - TLS + Edge Auth)"]
+
+D -->|"Credenziali assenti o errate"| E["401 Unauthorized<br/>(Richiesta bloccata)"]
+
+D -->|"Credenziali valide"| F["Rete Docker bridge isolata<br/>(DNS interno + HTTP)"]
+
+F -->|"stirling-pdf:8080"| G["Stirling-PDF<br/>(Login interno disabilitato)"]
+
 ```
 
 ---
