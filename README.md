@@ -85,11 +85,6 @@ F -->|"stirling-pdf:8080"| G["Stirling-PDF<br/>(Login interno disabilitato)"]
 | :--- | :--- | :--- |
 | **Errore TLS verso indirizzo IP** | Assenza del campo `SNI` (*Server Name Indication*) durante il `ClientHello` verso un IP | Configurato `default_sni` nel `Caddyfile` insieme a `tls internal` |
 | **Avviso certificato non fidato in `curl`** | Certificato firmato dalla CA locale di Caddy, non presente nello store di sistema | Verifica con `curl -vk` per distinguere l'avviso atteso da reali errori di handshake |
-| **Stato `unhealthy` all'avvio della VM** | Picco di CPU al ~100% durante l'inizializzazione della JVM / Spring Boot | Analisi di `docker logs` per confermare l'avvio regolare dopo la fase iniziale |
-| **Esposizione accidentale di `auth.caddy`** | File tracciato da Git prima di essere aggiunto a `.gitignore` | Rimozione con `git rm --cached`, aggiornamento `.gitignore` e rotazione della password/hash |
-
-> [!NOTE]
-> Per verificare la connettività interna senza esporre porte, ho utilizzato `docker exec` e i log applicativi (`docker logs`), distinguendo chiaramente il **Port Forwarding (DNAT)** gestito dal kernel Linux (Livello 3/4) dal **Reverse Proxying** gestito da Caddy (Livello 7).
 
 ---
 
@@ -98,5 +93,4 @@ F -->|"stirling-pdf:8080"| G["Stirling-PDF<br/>(Login interno disabilitato)"]
 - Differenza pratica tra **Port Forwarding (DNAT)** e **Reverse Proxying**.
 - Funzionamento di **IP**, **porte** e **socket**, oltre alla risoluzione DNS interna di Docker.
 - Incapsulamento di pacchetti IP in tunnel **WireGuard/UDP** tramite interfaccia virtuale `TUN`.
-- Gestione sicura dei repository Git (`.gitignore`, rotazione segreti, file `.example`).
 - Debug sistematico di rete e container tramite `curl -vk`, `docker compose ps` e `docker logs`.
