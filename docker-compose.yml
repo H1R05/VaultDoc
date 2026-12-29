@@ -10,6 +10,7 @@ services:
       - TAILSCALE_IP=${TAILSCALE_IP}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./auth.caddy:/etc/caddy/auth.caddy:ro
       - ./data/caddy_data:/data
       - ./data/caddy_config:/config
     depends_on:
@@ -24,4 +25,5 @@ services:
       - ./data/configs:/configs
     environment:
       - DOCKER_ENABLE_SECURITY=false
+      - SECURITY_ENABLELOGIN=false
       - LANGS=it_IT

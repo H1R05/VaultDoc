@@ -1,4 +1,9 @@
-https://{$TAILSCALE_IP} {
+{
+    default_sni 100.76.188.65
+}
+
+https://100.76.188.65 {
     tls internal
+    import /etc/caddy/auth.caddy
     reverse_proxy stirling-pdf:8080
 }
