@@ -1,20 +1,94 @@
-DocVault Zero-TrustDocVault Zero-Trust è un progetto personale di laboratorio nato per progettare, configurare e mettere in sicurezza un'infrastruttura web self-hosted per la gestione di documenti PDF tramite Stirling-PDF.L'obiettivo principale non era semplicemente avviare un container, ma comprendere e applicare nella pratica i meccanismi reali di networking, isolamento e sicurezza applicativa — dalla gestione del traffico IP e delle porte fino alla terminazione TLS e all'autenticazione centralizzata sul reverse proxy.Obiettivo del progettoCostruire un ambiente accessibile in modo sicuro solo dai miei dispositivi personali, rispettando tre vincoli progettuali:Zero esposizione su Internet: nessuna porta aperta sul router pubblico.Separazione netta dei livelli: dividere chiaramente la protezione di rete (Livello 3) dalla protezione applicativa (Livello 7).Gestione corretta dei segreti: pubblicare su GitHub la struttura dell'infrastruttura senza esporre credenziali, hash o indirizzi IP privati.Architettura realizzataL'intero stack gira su una macchina virtuale Ubuntu Server orchestrata con Docker Compose:[Client personale (macOS / Mobile)]
-        │
-        │  Richiesta HTTPS verso <TAILSCALE_IP>:443
-        ▼
-[Tailscale / WireGuard]  ──► Livello 3 (Rete / IP): cifra e incapsula il traffico
-        │                    sull'interfaccia virtuale tailscale0
-        ▼
-[Kernel Linux + Docker]  ──► Port Forwarding (DNAT): inoltra il traffico da
-        │                    <TAILSCALE_IP>:443 a caddy-proxy:443
-        ▼
-[Caddy Reverse Proxy]    ──► Livello 7 (Applicativo):
-        │                    1. Terminazione TLS (default_sni + tls internal)
-        │                    2. Verifica HTTP Basic Auth (auth.caddy / bcrypt)
-        │                    3. Se assente o errata -> blocco 401 Unauthorized
-        ▼
-[Rete Docker bridge]     ──► Risoluzione DNS interna (stirling-pdf)
-        │                    Nuova connessione HTTP verso stirling-pdf:8080
-        ▼
-[Stirling-PDF]           ──► Nessuna porta esposta sull'host; login interno disabilitato
-Stack tecnologico e ruoliComponenteLivello TCP/IPRuolo nel progettoUbuntu Server (VM)Host / OSAmbiente server su cui girano Docker e il demone tailscaledTailscale (WireGuard)Livello 3 (Rete / IP)Mesh VPN privata per collegare solo i dispositivi autorizzatiDocker ComposeOrchestrazione / ReteGestione dei servizi e isolamento tramite rete bridge internaCaddy (caddy-proxy)Livello 7 (Applicativo)Reverse proxy, terminazione TLS e punto unico di autenticazioneStirling-PDFLivello 7 (Applicativo)Applicazione backend (Java / Spring Boot) per elaborare file PDFScelte tecniche e di sicurezzaDefense in Depth (Difesa in profondità): Tailscale autentica il dispositivo a Livello 3 tramite tunnel cifrato WireGuard, mentre Caddy autentica l'utente a Livello 7. In questo modo, anche in caso di accesso indesiderato a un dispositivo della rete privata, l'applicazione resta protetta.Autenticazione sull'Edge (Caddy vs Stirling-PDF): invece di affidare l'accesso al login interno di Stirling-PDF (enableLogin: false in settings.yml), ho centralizzato l'autenticazione sul reverse proxy tramite basic_auth e hash bcrypt. Le richieste non autenticate ricevono immediatamente 401 Unauthorized e non raggiungono mai il processo Java dell'applicazione, riducendo l'esposizione a eventuali vulnerabilità pre-auth.Isolamento dei container: stirling-pdf non espone alcuna porta sull'host. Solo caddy-proxy pubblica le porte 80 e 443, vincolate esclusivamente all'indirizzo IP dell'interfaccia virtuale tailscale0.Least Privilege sui volumi: Caddyfile e auth.caddy sono collegati tramite bind mount in sola lettura (:ro), impedendo al container di modificare le proprie configurazioni.Separazione tra codice e segreti: il file .env (con l'IP Tailscale), auth.caddy (con l'hash bcrypt) e la cartella data/ sono esclusi da Git tramite .gitignore, sostituendoli nel repository pubblico con template di esempio (.example).Problemi reali affrontati e risoltiDurante l'implementazione ho incontrato e analizzato diversi ostacoli tipici della gestione server:Handshake TLS verso un indirizzo IP (SNI): usando un IP invece di un nome di dominio, il client non invia sempre il campo Server Name Indication (SNI). Ho risolto configurando default_sni nel Caddyfile insieme a tls internal per la gestione della CA locale.Certificati interni scaduti o non fidati: analizzando l'output di curl -vk, ho imparato a distinguere un errore reale di handshake dall'avviso atteso (unable to get local issuer certificate) dovuto alla Certificate Authority locale di Caddy.Stato unhealthy e avvii lenti della JVM: ispezionando i log (docker logs) ho verificato che Stirling-PDF non era in crash loop ma raggiungeva picchi di CPU al 100% durante l'inizializzazione di Spring Boot, stabilizzandosi dopo il caricamento completo.Rotazione di un segreto finito su Git: dopo un push accidentale di auth.caddy, ho rimosso il file dal tracciamento di Git (git rm --cached), aggiornato .gitignore e rigenerato una nuova password con hash bcrypt per invalidare la credenziale esposta nello storico.Cosa ho consolidatoQuesto laboratorio mi ha permesso di collegare teoria e pratica su argomenti fondamentali:Differenza tra Port Forwarding (DNAT) a Livello 3/4 (gestito dal kernel Linux) e Reverse Proxying a Livello 7 (due connessioni HTTP/HTTPS distinte gestite da Caddy).Ruolo di IP, porte (convenzioni come 80/443 vs numero esplicito nell'URL) e socket.Incapsulamento di pacchetti IP dentro tunnel WireGuard/UDP tramite interfacce virtuali TUN.Lettura dei log applicativi, debug di rete con curl -vk e gestione sicura dei repository Git.Possibili evoluzioni futureMigrazione della VM locale su un VPS cloud per garantire disponibilità 24/7.Sostituzione della basic_auth con un sistema di Forward Auth / SSO + 2FA (es. Authelia o Authentik).Introduzione di un dominio dedicato o di MagicDNS per semplificare la gestione dei certificati TLS.
+# VaultDoc
+
+![Ubuntu Server](https://img.shields.io/badge/Ubuntu_Server-E95420?style=for-the-badge&logo=ubuntu&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker_Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white)
+![Tailscale](https://img.shields.io/badge/Tailscale_WireGuard-1F2937?style=for-the-badge&logo=tailscale&logoColor=white)
+![Caddy](https://img.shields.io/badge/Caddy_Reverse_Proxy-1F88C0?style=for-the-badge&logo=caddy&logoColor=white)
+![Stirling-PDF](https://img.shields.io/badge/Stirling--PDF-B91C1C?style=for-the-badge&logo=adobeacrobatreader&logoColor=white)
+
+> **Case study personale** dedicato alla progettazione, configurazione e messa in sicurezza di un'infrastruttura web self-hosted per la gestione privata di documenti PDF, accessibile esclusivamente dai miei dispositivi tramite architettura **Zero-Trust**.
+
+---
+
+## Perché ho costruito VaultDoc
+
+La privacy dei dati è un problema sempre più concreto, soprattutto quando si caricano documenti personali su servizi web di terze parti. Partendo dalle competenze che ho acquisito — e che sto continuando ad approfondire — ho voluto progettare e realizzare un servizio self-hosted su una VM Ubuntu locale senza esporre alcuna porta sulla rete pubblica, applicando nella pratica **networking**, **isolamento dei container** e **sicurezza applicativa**.
+
+L'esecuzione di Stirling-PDF isolato all'interno di una macchina virtuale mi permette di elaborare file PDF localmente, mantenendo il controllo completo sui miei documenti e sui miei dati.
+
+---
+
+## Architettura e flusso del traffico
+
+Ogni richiesta attraversa livelli distinti prima di raggiungere l'applicazione backend:
+
+```mermaid
+graph TD
+    A[Client personale macOS o Mobile] -->|HTTPS porta 443| B[Tailscale WireGuard - Livello 3]
+    B -->|Interfaccia tailscale0| C[Host Ubuntu e Docker - DNAT]
+    C -->|Inoltro a caddy-proxy 443| D[Caddy Reverse Proxy - Livello 7 TLS e Auth]
+    D -->|Credenziali assenti o errate| E[401 Unauthorized - Bloccato]
+    D -->|Credenziali valide| F[Rete Docker bridge isolata - DNS interno]
+    F -->|HTTP porta 8080| G[Stirling-PDF - Login interno disabilitato]
+```
+
+---
+
+## Stack tecnologico
+
+| Componente | Livello TCP/IP | Ruolo nell'architettura |
+| :--- | :--- | :--- |
+| **Ubuntu Server (VM)** | Host / OS | Sistema operativo su cui girano Docker e il demone `tailscaled` |
+| **Tailscale (WireGuard)** | Livello 3 (Rete / IP) | Mesh VPN privata che collega solo i dispositivi autorizzati |
+| **Docker Compose** | Orchestrazione / Rete | Gestione dei servizi e creazione della rete `bridge` isolata |
+| **Caddy (`caddy-proxy`)** | Livello 7 (Applicativo) | Reverse proxy, terminazione TLS e punto unico di autenticazione |
+| **Stirling-PDF** | Livello 7 (Applicativo) | Applicazione Java/Spring Boot per l'elaborazione locale di PDF |
+
+---
+
+## Scelte tecniche e di sicurezza
+
+> [!IMPORTANT]
+> **Defense in Depth (Difesa in profondità):** Tailscale autentica il **dispositivo** a Livello 3 tramite tunnel cifrato WireGuard, mentre Caddy autentica l'**utente** a Livello 7. Anche in caso di accesso indesiderato a un dispositivo della rete privata, l'applicazione resta protetta.
+
+- **Nessuna esposizione su Internet:** le porte `80` e `443` di Caddy sono vincolate esclusivamente all'indirizzo IP dell'interfaccia `tailscale0`. Il container `stirling-pdf` non pubblica alcuna porta sull'host ed è raggiungibile solo dall'interno della rete `bridge` di Docker.
+- **Autenticazione sull'Edge (Caddy invece di Stirling-PDF):** il login interno di Stirling-PDF è disabilitato (`enableLogin: false` in `settings.yml`) e centralizzato su Caddy tramite `basic_auth` con hash **bcrypt**. Le richieste non autenticate ricevono immediatamente `401 Unauthorized` e non raggiungono mai il codice Java dell'applicazione, riducendo l'esposizione a eventuali vulnerabilità *pre-auth*.
+- **Least Privilege sui volumi:** `Caddyfile` e `auth.caddy` sono collegati tramite *bind mount* in sola lettura (`:ro`), impedendo al container di modificare le proprie configurazioni.
+- **Separazione tra codice e segreti:** `.env`, `auth.caddy` e la cartella persistente `data/` sono esclusi dal versionamento tramite `.gitignore` e sostituiti nel repository pubblico dai relativi file `.example`.
+
+---
+
+## Struttura del repository
+
+| File / Cartella | Stato su Git | Descrizione |
+| :--- | :--- | :--- |
+| `docker-compose.yml` | Tracciato | Definizione dei servizi, rete `bridge` e volumi `:ro` |
+| `Caddyfile` | Tracciato | Regole globali, terminazione TLS (`default_sni` + `tls internal`) e `reverse_proxy` |
+| `.env.example` | Tracciato | Template pubblico per la variabile `TAILSCALE_IP` |
+| `auth.caddy.example` | Tracciato | Template pubblico per la configurazione `basic_auth` |
+| `.gitignore` | Tracciato | Regole di esclusione per file sensibili e volumi locali |
+| `.env`, `auth.caddy`, `data/` | **Ignorati** | Segreti, hash bcrypt e dati persistenti locali |
+
+---
+
+## Problemi reali affrontati e risolti
+
+| Problema riscontrato | Causa individuata | Soluzione applicata |
+| :--- | :--- | :--- |
+| **Errore TLS verso indirizzo IP** | Assenza del campo `SNI` (*Server Name Indication*) durante il `ClientHello` verso un IP | Configurato `default_sni` nel `Caddyfile` insieme a `tls internal` |
+| **Avviso certificato non fidato in `curl`** | Certificato firmato dalla CA locale di Caddy, non presente nello store di sistema | Verifica con `curl -vk` per distinguere l'avviso atteso da reali errori di handshake |
+| **Stato `unhealthy` all'avvio della VM** | Picco di CPU al ~100% durante l'inizializzazione della JVM / Spring Boot | Analisi di `docker logs` per confermare l'avvio regolare dopo la fase iniziale |
+| **Esposizione accidentale di `auth.caddy`** | File tracciato da Git prima di essere aggiunto a `.gitignore` | Rimozione con `git rm --cached`, aggiornamento `.gitignore` e rotazione della password/hash |
+
+> [!NOTE]
+> Per verificare la connettività interna senza esporre porte, ho utilizzato `docker exec` e i log applicativi (`docker logs`), distinguendo chiaramente il **Port Forwarding (DNAT)** gestito dal kernel Linux (Livello 3/4) dal **Reverse Proxying** gestito da Caddy (Livello 7).
+
+---
+
+## Competenze consolidate
+
+- Differenza pratica tra **Port Forwarding (DNAT)** e **Reverse Proxying**.
+- Funzionamento di **IP**, **porte** e **socket**, oltre alla risoluzione DNS interna di Docker.
+- Incapsulamento di pacchetti IP in tunnel **WireGuard/UDP** tramite interfaccia virtuale `TUN`.
+- Gestione sicura dei repository Git (`.gitignore`, rotazione segreti, file `.example`).
+- Debug sistematico di rete e container tramite `curl -vk`, `docker compose ps` e `docker logs`.
